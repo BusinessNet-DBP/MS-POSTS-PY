@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from jose import JWTError, jwt
 
 from src.database import get_db
-from src.models.publicacion import Publicacion, Comentario, Like, Perfil
+from src.models.publicacion import Publicacion, Comentario, Like
 from src.schemas.posts import PublicacionOut, ComentarioOut, ComentarioCreate, LikeOut
 from src.config import settings
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -48,22 +48,24 @@ def save_upload(file: UploadFile, subfolder: str) -> str:
 
 
 def build_post_out(pub: Publicacion, usuario_id: int) -> dict:
-    """Construye el dict de respuesta para una publicación."""
     likes_activos = [l for l in pub.likes if l.activo]
-    perfil = pub.usuario.perfil if pub.usuario else None
+
+    def nombre_usuario(u):
+        if not u:
+            return "Usuario"
+        return u.nombre_completo or u.nombre_negocio or u.email or "Usuario"
 
     comentarios_out = []
     for c in pub.comentarios:
         if c.deleted_at is None:
-            c_perfil = c.usuario.perfil if c.usuario else None
             comentarios_out.append({
                 "id": c.id,
                 "contenido": c.contenido,
                 "fecha_creacion": c.fecha_creacion,
                 "perfil": {
-                    "nombre": c_perfil.nombre if c_perfil else (c.usuario.username if c.usuario else "Usuario"),
-                    "apellido": c_perfil.apellido if c_perfil else None,
-                    "foto_url": c_perfil.foto_url if c_perfil else None,
+                    "nombre": nombre_usuario(c.usuario),
+                    "apellido": None,
+                    "foto_url": c.usuario.foto_perfil if c.usuario else None,  # ← CORREGIDO
                 } if c.usuario else None,
             })
 
@@ -75,9 +77,9 @@ def build_post_out(pub: Publicacion, usuario_id: int) -> dict:
         "video_url": pub.video_url,
         "fecha_creacion": pub.fecha_creacion,
         "perfil": {
-            "nombre": perfil.nombre if perfil else (pub.usuario.username if pub.usuario else "Usuario"),
-            "apellido": perfil.apellido if perfil else None,
-            "foto_url": perfil.foto_url if perfil else None,
+            "nombre": nombre_usuario(pub.usuario),
+            "apellido": None,
+            "foto_url": pub.usuario.foto_perfil if pub.usuario else None,  # ← CORREGIDO
         } if pub.usuario else None,
         "likes_count": len(likes_activos),
         "liked_by_me": any(l.usuario_id == usuario_id and l.activo for l in pub.likes),
@@ -205,7 +207,7 @@ def add_comment(
         "contenido": c.contenido,
         "fecha_creacion": c.fecha_creacion,
         "perfil": {
-            "nombre": perfil.nombre if perfil else (c.usuario.username if c.usuario else "Usuario"),
+            "nombre": perfil.nombre if perfil else (c.usuario.nombre_completo if c.usuario else "Usuario"),
             "apellido": perfil.apellido if perfil else None,
             "foto_url": perfil.foto_url if perfil else None,
         },
